@@ -1,9 +1,7 @@
+// MainFrame.java - Handles the login screen and switches between the main application tabs.
 package networking.client.ui;
 
 import java.awt.BorderLayout;
-import java.awt.CardLayout;
-import java.awt.Color;
-import java.awt.FlowLayout;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 
@@ -14,196 +12,115 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
-import javax.swing.SwingWorker;
+
+import com.google.gson.JsonObject;
 
 import networking.client.ApiClient;
 
-/** The app's only window. Shows the login screen, then the dashboard after login. */
 public class MainFrame extends JFrame {
 
-    // CardLayout swaps screens inside one window instead of opening new windows.
-    private final CardLayout screens = new CardLayout();
-    private final JPanel screenPanel = new JPanel(screens);
-
-    private final JTextField usernameField = new JTextField();
-    private final JPasswordField passwordField = new JPasswordField();
+    private final JTextField usernameField = new JTextField(15);
+    private final JPasswordField passwordField = new JPasswordField(15);
+    private final JTextField nameField = new JTextField(15);
     private final JComboBox<String> roleBox = new JComboBox<>(new String[] {"Student", "Professional"});
-    private final JTextField serverField = new JTextField("localhost:8080");
-    private final JLabel errorLabel = new JLabel(" ");
-    private final JButton continueButton = Theme.button("Continue");
-    private final JButton logInTab = Theme.button("Log In");
-    private final JButton signUpTab = Theme.button("Sign Up");
-    private final JPanel form = Theme.card(new GridLayout(0, 1, 0, 8));
-    private final JPanel roleRow = new JPanel(new BorderLayout(12, 0));
-    private boolean signingUp = false;
+    private final JTextField serverField = new JTextField("localhost:8080", 15);
+    private final JLabel status = new JLabel(" ");
+    private ApiClient api;
 
     public MainFrame() {
         super("Networking");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setSize(1100, 760);
-        setMinimumSize(getSize());
+        setSize(1000, 700);
         setLocationRelativeTo(null);
-
-        screenPanel.add(buildLoginScreen(), "login");
-        add(screenPanel);
-        showSignUp(false);
+        showLogin();
     }
 
-    private JPanel buildLoginScreen() {
-        JPanel intro = new JPanel(new BorderLayout(0, 16));
-        intro.add(Theme.label("NETWORKING", true, 64), BorderLayout.NORTH);
-        intro.add(Theme.label("<html>Connecting students and professionals<br>for coffee chats.</html>",
-                false, 22), BorderLayout.CENTER);
+    private void showLogin() {
+        JButton logIn = new JButton("Log In");
+        logIn.addActionListener(e -> submit("/api/login"));
+        JButton signUp = new JButton("Sign Up");
+        signUp.addActionListener(e -> submit("/api/register"));
 
-        JPanel tabs = new JPanel(new GridLayout(1, 2));
-        tabs.add(logInTab);
-        tabs.add(signUpTab);
-        logInTab.addActionListener(e -> showSignUp(false));
-        signUpTab.addActionListener(e -> showSignUp(true));
-
-        roleRow.setOpaque(false);
-        roleRow.add(new JLabel("I am a"), BorderLayout.WEST);
-        roleRow.add(roleBox, BorderLayout.CENTER);
-
-        JPanel serverRow = new JPanel(new BorderLayout(12, 0));
-        serverRow.setOpaque(false);
-        serverRow.add(new JLabel("Server"), BorderLayout.WEST);
-        serverRow.add(serverField, BorderLayout.CENTER);
-
-        continueButton.addActionListener(e -> submit());
-        passwordField.addActionListener(e -> submit());
-        errorLabel.setForeground(new Color(0x9B2C1F));
-        errorLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
-
-        form.add(tabs);
+        JPanel form = Theme.card(new GridLayout(0, 2, 8, 8));
+        form.add(Theme.title("NETWORKING"));
+        form.add(new JLabel("Coffee chats with professionals"));
         form.add(new JLabel("Username"));
         form.add(usernameField);
         form.add(new JLabel("Password"));
         form.add(passwordField);
-        form.add(errorLabel);
-        form.add(continueButton);
-        form.add(serverRow);
-        form.add(new JLabel("Preview: accounts are not saved yet."));
+        form.add(new JLabel("Full name (sign up only)"));
+        form.add(nameField);
+        form.add(new JLabel("I am a (sign up only)"));
+        form.add(roleBox);
+        form.add(new JLabel("Server"));
+        form.add(serverField);
+        form.add(logIn);
+        form.add(signUp);
 
-        // GridBagLayout with default settings centers each side without stretching it.
-        JPanel left = new JPanel(new GridBagLayout());
-        left.add(intro);
-        JPanel right = new JPanel(new GridBagLayout());
-        right.add(form);
-
-        JPanel screen = new JPanel(new GridLayout(1, 2));
-        screen.add(left);
-        screen.add(right);
-        return screen;
+        JPanel page = new JPanel(new BorderLayout());
+        page.add(form, BorderLayout.CENTER);
+        page.add(status, BorderLayout.SOUTH);
+        JPanel center = new JPanel(new GridBagLayout()); // keeps the form centered
+        center.add(page);
+        setContentPane(center);
+        revalidate();
     }
 
-    private void showSignUp(boolean signUp) {
-        signingUp = signUp;
-        highlight(signUp ? signUpTab : logInTab, logInTab, signUpTab);
-        // The role choice only appears when creating an account.
-        form.remove(roleRow);
-        if (signUp) {
-            form.add(roleRow, 5);
-        }
-        errorLabel.setText(" ");
-        form.revalidate();
-        form.repaint();
+    private void submit(String path) {
+        JsonObject body = new JsonObject();
+        body.addProperty("username", usernameField.getText());
+        body.addProperty("password", new String(passwordField.getPassword()));
+        body.addProperty("full_name", nameField.getText());
+        body.addProperty("role", (String) roleBox.getSelectedItem());
+        api = new ApiClient(serverField.getText().trim());
+        api.call(path, body, status, reply -> {
+            api.setToken(ApiClient.text(reply, "token"));
+            showDashboard(reply);
+        });
     }
 
-    private void submit() {
-        String username = usernameField.getText().trim();
-        if (username.isEmpty() || passwordField.getPassword().length == 0) {
-            errorLabel.setText("Enter a username and password.");
-            return;
+    private void showDashboard(JsonObject user) {
+        String role = ApiClient.text(user, "role");
+        MeetingsPanel meetings = new MeetingsPanel(api, role);
+        JTabbedPane tabs = new JTabbedPane();
+        if (role.equals("Student")) {
+            tabs.add("Discover", new StudentPanel(api));
+        } else {
+            tabs.add("Availability", new ProfessionalPanel(api));
         }
-        // Until accounts exist (Milestone 3), logging in always opens the student view.
-        String role = signingUp ? (String) roleBox.getSelectedItem() : "Student";
-        ApiClient api = new ApiClient(serverField.getText().trim());
-
-        errorLabel.setText("Connecting...");
-        continueButton.setEnabled(false);
-        // SwingWorker runs the network call in the background so the window doesn't freeze.
-        new SwingWorker<Void, Void>() {
-            protected Void doInBackground() throws Exception {
-                api.get("/api/health");
-                return null;
+        tabs.add("Meetings", meetings);
+        tabs.add("Profile", new ProfilePanel(api, role));
+        // Reload when a tab is opened so changes from the other person show up
+        tabs.addChangeListener(e -> {
+            if (tabs.getSelectedComponent() == meetings) {
+                meetings.load();
+            } else if (tabs.getSelectedComponent() instanceof ProfessionalPanel availability) {
+                availability.load();
             }
-
-            protected void done() {
-                continueButton.setEnabled(true);
-                try {
-                    get();
-                    errorLabel.setText(" ");
-                    screenPanel.add(buildDashboard(username, role), "dashboard");
-                    screens.show(screenPanel, "dashboard");
-                } catch (Exception e) {
-                    errorLabel.setText(e.getCause().getMessage());
-                }
-            }
-        }.execute();
-    }
-
-    private JPanel buildDashboard(String username, String role) {
-        boolean isStudent = role.equals("Student");
-        String firstTab = isStudent ? "Discover" : "Availability";
-        String[] tabNames = {firstTab, "Meetings", "Profile"};
-
-        CardLayout pageLayout = new CardLayout();
-        JPanel pages = new JPanel(pageLayout);
-        pages.add(isStudent ? new StudentPanel() : new ProfessionalPanel(), firstTab);
-        pages.add(new MeetingsPanel(), "Meetings");
-        pages.add(new ProfilePanel(username, role), "Profile");
-
-        JButton[] tabButtons = new JButton[tabNames.length];
-        JPanel tabs = new JPanel(new GridLayout(1, tabNames.length));
-        for (int i = 0; i < tabNames.length; i++) {
-            String name = tabNames[i];
-            JButton tab = Theme.button(name);
-            tab.addActionListener(e -> {
-                pageLayout.show(pages, name);
-                highlight(tab, tabButtons);
-            });
-            tabButtons[i] = tab;
-            tabs.add(tab);
+        });
+        // New users start on Profile since they need one before searching or booking
+        if (ApiClient.text(user, "profile_complete").equals("0")) {
+            tabs.setSelectedIndex(2);
         }
-        highlight(tabButtons[0], tabButtons);
 
-        JButton logOut = Theme.button("Log Out");
-        logOut.addActionListener(e -> logOut());
-        JPanel account = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
-        JLabel userLabel = new JLabel(username + " (" + role + ")");
-        // A little right padding stops the last letter from being clipped.
-        userLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
-        account.add(userLabel);
-        account.add(logOut);
+        JButton logOut = new JButton("Log Out");
+        logOut.addActionListener(e -> {
+            passwordField.setText("");
+            status.setText(" ");
+            showLogin();
+        });
+        JPanel top = new JPanel(new BorderLayout());
+        top.add(Theme.title("NETWORKING  ·  " + ApiClient.text(user, "full_name") + " (" + role + ")"),
+                BorderLayout.WEST);
+        top.add(logOut, BorderLayout.EAST);
 
-        JPanel top = new JPanel(new BorderLayout(24, 0));
-        top.add(Theme.label("NETWORKING", true, 24), BorderLayout.WEST);
-        top.add(tabs, BorderLayout.CENTER);
-        top.add(account, BorderLayout.EAST);
-
-        JPanel dashboard = new JPanel(new BorderLayout(0, 20));
-        dashboard.setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
-        dashboard.add(top, BorderLayout.NORTH);
-        dashboard.add(pages, BorderLayout.CENTER);
-        return dashboard;
-    }
-
-    private void logOut() {
-        // Rebuilding the dashboard on every login keeps one user's data from leaking to the next.
-        screenPanel.remove(1);
-        usernameField.setText("");
-        passwordField.setText("");
-        roleBox.setSelectedIndex(0);
-        showSignUp(false);
-        screens.show(screenPanel, "login");
-    }
-
-    /** Fills the selected button tan and the others white. */
-    private static void highlight(JButton selected, JButton... group) {
-        for (JButton button : group) {
-            button.setBackground(button == selected ? Theme.TAN : Theme.WHITE);
-        }
+        JPanel page = new JPanel(new BorderLayout(0, 8));
+        page.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        page.add(top, BorderLayout.NORTH);
+        page.add(tabs, BorderLayout.CENTER);
+        setContentPane(page);
+        revalidate();
     }
 }
