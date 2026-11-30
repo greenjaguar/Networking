@@ -15,6 +15,9 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
+import javax.swing.SwingWorker;
+
+import networking.client.ApiClient;
 
 /** The app's only window. Shows the login screen, then the dashboard after login. */
 public class MainFrame extends JFrame {
@@ -26,7 +29,9 @@ public class MainFrame extends JFrame {
     private final JTextField usernameField = new JTextField();
     private final JPasswordField passwordField = new JPasswordField();
     private final JComboBox<String> roleBox = new JComboBox<>(new String[] {"Student", "Professional"});
+    private final JTextField serverField = new JTextField("localhost:8080");
     private final JLabel errorLabel = new JLabel(" ");
+    private final JButton continueButton = Theme.button("Continue");
     private final JButton logInTab = Theme.button("Log In");
     private final JButton signUpTab = Theme.button("Sign Up");
     private final JPanel form = Theme.card(new GridLayout(0, 1, 0, 8));
@@ -61,10 +66,15 @@ public class MainFrame extends JFrame {
         roleRow.add(new JLabel("I am a"), BorderLayout.WEST);
         roleRow.add(roleBox, BorderLayout.CENTER);
 
-        JButton continueButton = Theme.button("Continue");
+        JPanel serverRow = new JPanel(new BorderLayout(12, 0));
+        serverRow.setOpaque(false);
+        serverRow.add(new JLabel("Server"), BorderLayout.WEST);
+        serverRow.add(serverField, BorderLayout.CENTER);
+
         continueButton.addActionListener(e -> submit());
         passwordField.addActionListener(e -> submit());
         errorLabel.setForeground(new Color(0x9B2C1F));
+        errorLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
 
         form.add(tabs);
         form.add(new JLabel("Username"));
@@ -73,6 +83,7 @@ public class MainFrame extends JFrame {
         form.add(passwordField);
         form.add(errorLabel);
         form.add(continueButton);
+        form.add(serverRow);
         form.add(new JLabel("Preview: accounts are not saved yet."));
 
         // GridBagLayout with default settings centers each side without stretching it.
@@ -108,8 +119,29 @@ public class MainFrame extends JFrame {
         }
         // Until accounts exist (Milestone 3), logging in always opens the student view.
         String role = signingUp ? (String) roleBox.getSelectedItem() : "Student";
-        screenPanel.add(buildDashboard(username, role), "dashboard");
-        screens.show(screenPanel, "dashboard");
+        ApiClient api = new ApiClient(serverField.getText().trim());
+
+        errorLabel.setText("Connecting...");
+        continueButton.setEnabled(false);
+        // SwingWorker runs the network call in the background so the window doesn't freeze.
+        new SwingWorker<Void, Void>() {
+            protected Void doInBackground() throws Exception {
+                api.get("/api/health");
+                return null;
+            }
+
+            protected void done() {
+                continueButton.setEnabled(true);
+                try {
+                    get();
+                    errorLabel.setText(" ");
+                    screenPanel.add(buildDashboard(username, role), "dashboard");
+                    screens.show(screenPanel, "dashboard");
+                } catch (Exception e) {
+                    errorLabel.setText(e.getCause().getMessage());
+                }
+            }
+        }.execute();
     }
 
     private JPanel buildDashboard(String username, String role) {
