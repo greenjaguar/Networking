@@ -9,6 +9,9 @@ Networking fixes this because it allows Professionals to share their available t
 ## HOW ITR WORKS:
 The desktop interface is made using Java Swing. each client sends a http request to a java http server. the server is able to understand the difrent actions of acount, availibiulty, meeting actions and stores the data in a simple SQLite database. Only the server accesses the database. 
 
+### System Diagram
+![Networking System Diagram](docs/Networking-flowchart.drawio.png)
+
 ## TECH STACK:
 Java - language to develop 
 JAVA Swing - User display
