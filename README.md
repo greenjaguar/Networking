@@ -29,17 +29,21 @@ Obviously github
 My Google API key (please dont test like crazy im on the free API key)
 
 Step 1: Clone the repo, you can run this comand to clone it:
+
 git clone https://github.com/greenjaguar/Networking.git
 cd Networking
 
 Step 2: Config Google Maps, run this comand:
+
 mkdir -p config
 nano config/server.properties
 
 Step 3: add my api key and exit
+
 GOOGLE_MAPS_API_KEY=AIzaSyDT-DKUQMn70IoGwI6qj01grx9c5qajkEc
 
 Step 4: run the code: (this compliles the code, starts up the code, and opens 2 clients so you can test both the student and professional at the same time. You might need to move one window to see the second)
+
 ./run.sh two
 
 ## EXAMPLE INPUTS:
